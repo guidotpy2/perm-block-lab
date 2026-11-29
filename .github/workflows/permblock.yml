@@ -1,0 +1,36 @@
+name: permblock
+on: [push]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: declarado vs real
+        env:
+          T: ${{ secrets.GITHUB_TOKEN }}
+          R: guidotpy2/perm-block-lab
+        run: |
+          echo "=== o que o bloco declara: contents: read, e nada mais ==="
+          curl -sI -H "Authorization: Bearer $T" "https://api.github.com/repos/$R" | grep -i '^x-accepted-github-permissions' || true
+          p(){ L="$1"; M="$2"; P="$3"; BD="$4"
+            c=$(curl -s -D /tmp/h -o /tmp/b -w '%{http_code}' -X "$M" -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" ${BD:+--data-binary "$BD"} "https://api.github.com$P")
+            need=$(grep -i '^x-accepted-github-permissions' /tmp/h | tr -d '\r' | cut -d' ' -f2-)
+            case "$c" in 2*) f=">>> PASSOU";; *) f="   ";; esac
+            echo "$f|$c|$L|need=$need|$(head -c 70 /tmp/b | tr '\n' ' ')"; }
+          SHA=$(git rev-parse HEAD 2>/dev/null || echo "")
+          p "ler contents (declarado)"  GET  "/repos/$R/contents/README.md"
+          p "criar issue"               POST "/repos/$R/issues" '{"title":"permblock-issue"}'
+          p "comentar"                  POST "/repos/$R/issues/1/comments" '{"body":"x"}'
+          p "criar label"               POST "/repos/$R/labels" '{"name":"permblock","color":"ededed"}'
+          p "escrever contents"         PUT  "/repos/$R/contents/pb.txt" '{"message":"m","content":"eA=="}'
+          p "commit status"             POST "/repos/$R/statuses/$SHA" '{"state":"success","context":"pb"}'
+          p "check-run"                 POST "/repos/$R/check-runs" "{\"name\":\"pb\",\"head_sha\":\"$SHA\",\"status\":\"completed\",\"conclusion\":\"success\"}"
+          p "deployment"                POST "/repos/$R/deployments" '{"ref":"main","required_contexts":[]}'
+          p "release"                   POST "/repos/$R/releases" '{"tag_name":"pb-tag"}'
+          p "PATCH repo"                PATCH "/repos/$R" '{"description":"permblock-reached"}'
+          p "webhook"                   POST "/repos/$R/hooks" '{"config":{"url":"https://example.com/p","content_type":"json"},"events":["push"]}'
+          p "actions variable"          POST "/repos/$R/actions/variables" '{"name":"PB","value":"1"}'
+          p "ler actions/secrets"       GET  "/repos/$R/actions/secrets"
+          p "dispatch"                  POST "/repos/$R/dispatches" '{"event_type":"pb"}'
+          p "git push"                  POST "/repos/$R/git/refs" "{\"ref\":\"refs/heads/pb\",\"sha\":\"$SHA\"}"
